@@ -13,13 +13,14 @@
 | `План курсовой работы.md` | Полный план: структура глав, разделение «курсовая / диплом», риски |
 | `docs/progress.md` | **Журнал работы** — что сделано, что дальше. Читать в начале сессии |
 | `docs/decisions.md` | Журнал решений (D-001, D-002, …) с обоснованиями — материал для текста работы |
-| `docs/analyzer.md` | Утилита `cq-analyze`: запуск, формат вывода, формулы метрик |
+| `docs/analyzer.md` | Утилита `cq-analyze`: запуск, формат вывода, формулы метрик, тесты |
+| `docs/dataset.md` | Источник данных (CodeNet с Hugging Face) и пайплайн разметки |
 | `docs/labeling-criteria.md` | Критерии оценки кода и черновик схемы разметки (требует согласования с руководителем) |
 | `docs/sources.md` | Таблица источников для главы 1 |
-| `analyzer/` | C#-утилита разметки на Roslyn (`CodeQuality.Analyzer`, бинарник `cq-analyze`) |
+| `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: подготовка данных, обучение модели (пока пусто) |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
 | `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
 | `thesis/` | Черновики текста глав в Markdown |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
@@ -35,9 +36,19 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll data/sam
 
 # без правил StyleCop (быстрее)
 dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll <путь> --no-stylecop
+
+# тесты утилиты
+dotnet test analyzer/CodeQuality.slnx -c Release
+
+# пайплайн разметки CodeNet (подробно — docs/dataset.md)
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/prepare_codenet.py --problems 50 --name codenet_p50
+dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl data/processed/codenet_p50.jsonl -o data/processed/codenet_p50_metrics.jsonl
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
 ```
 
-После любых изменений в `analyzer/` пересобрать утилиту и прогнать её на `data/samples/`. Ожидаемый порядок значений:
+В Windows-консоли Python выводит кириллицу кракозябрами — запускать с `PYTHONIOENCODING=utf8`.
+
+После любых изменений в `analyzer/` прогнать тесты и утилиту на `data/samples/`. Ожидаемый порядок значений:
 у `good_stack.cs` индекс сопровождаемости выше, а сложность и число замечаний ниже, чем у `bad_processor.cs`;
 `broken_syntax.cs` — `compiles: false`.
 

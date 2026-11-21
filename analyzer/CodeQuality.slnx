@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CodeQuality.Analyzer.Tests/CodeQuality.Analyzer.Tests.csproj" />
+  <Project Path="CodeQuality.Analyzer/CodeQuality.Analyzer.csproj" />
+</Solution>
