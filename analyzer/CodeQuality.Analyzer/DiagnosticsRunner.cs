@@ -27,20 +27,51 @@ public sealed class DiagnosticsRunner
         "SA1601",
         "SA1602",
         "SA1652",
-        "SA1649"); // имя файла совпадает с именем типа — в датасетах файлы называются произвольно (s123.cs)
+        "SA1649", // имя файла совпадает с именем типа — в датасетах файлы называются произвольно (s123.cs)
+        "SA1027"); // табуляция вместо пробелов — настройка редактора; считается построчно и раздувает счётчик (D-007)
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(LoadFrameworkReferences);
 
     private readonly ImmutableArray<DiagnosticAnalyzer> _analyzers;
+    private readonly NullableContextOptions _nullable;
 
-    public DiagnosticsRunner(bool useStyleCop)
+    /// <param name="useStyleCop">Запускать правила StyleCop.</param>
+    /// <param name="nullable">
+    /// Включить nullable-контекст. По умолчанию выключен — как в C# без настроек проекта: иначе код,
+    /// написанный до C# 8, получает массу предупреждений CS86xx, не связанных с качеством (D-008).
+    /// </param>
+    public DiagnosticsRunner(bool useStyleCop, bool nullable = false)
     {
         _analyzers = useStyleCop ? LoadStyleCopAnalyzers() : ImmutableArray<DiagnosticAnalyzer>.Empty;
+        _nullable = nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable;
     }
 
     public int AnalyzerCount => _analyzers.Length;
 
-    public sealed record Result(bool Compiles, int Errors, int Warnings, int StyleWarnings, SortedDictionary<string, int> ById);
+    public sealed record Result(
+        bool Compiles,
+        int Errors,
+        int Warnings,
+        int StyleWarnings,
+        int StyleRulesViolated,
+        SortedDictionary<string, int> StyleGroups,
+        SortedDictionary<string, int> ById);
+
+    /// <summary>
+    /// Категория правила StyleCop по номеру: SA10xx — пробелы, SA11xx — читаемость, SA12xx — порядок,
+    /// SA13xx — именование, SA14xx — сопровождаемость, SA15xx — разметка (скобки, пустые строки), SA16xx — документация.
+    /// </summary>
+    public static string StyleGroup(string id) => id.Length >= 4 ? id[..4] switch
+    {
+        "SA10" => "spacing",
+        "SA11" => "readability",
+        "SA12" => "ordering",
+        "SA13" => "naming",
+        "SA14" => "maintainability",
+        "SA15" => "layout",
+        "SA16" => "documentation",
+        _ => "other",
+    } : "other";
 
     public async Task<Result> RunAsync(SyntaxTree tree, CancellationToken ct)
     {
@@ -48,7 +79,7 @@ public sealed class DiagnosticsRunner
             "Snippet",
             new[] { tree },
             References.Value,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: _nullable));
 
         var compilerDiagnostics = compilation.GetDiagnostics(ct);
         var all = compilerDiagnostics.AsEnumerable();
@@ -73,9 +104,15 @@ public sealed class DiagnosticsRunner
 
         var errors = relevant.Count(d => d.Severity == DiagnosticSeverity.Error && d.Id.StartsWith("CS", StringComparison.Ordinal));
         var warnings = relevant.Count(d => d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS", StringComparison.Ordinal));
-        var style = relevant.Count(d => d.Id.StartsWith("SA", StringComparison.Ordinal));
+        var styleIds = byId.Where(kv => kv.Key.StartsWith("SA", StringComparison.Ordinal)).ToList();
+        var groups = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (id, count) in styleIds)
+        {
+            var g = StyleGroup(id);
+            groups[g] = groups.GetValueOrDefault(g) + count;
+        }
 
-        return new Result(errors == 0, errors, warnings, style, byId);
+        return new Result(errors == 0, errors, warnings, styleIds.Sum(kv => kv.Value), styleIds.Count, groups, byId);
     }
 
     private static AnalyzerOptions AnalyzerOptions() => new(ImmutableArray<AdditionalText>.Empty);

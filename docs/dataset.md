@@ -38,7 +38,13 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl 
 
 # 3. сопоставление с вердиктами -> <name>_report.md, <name>_hist.png
 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
+
+# 4. оценки по критериям (формула v1.0) -> <name>_labels.csv, <name>_labels_report.md, <name>_labels_hist.png
+.venv/Scripts/python training/labeling.py --name codenet_p50
 ```
+
+Формат `<name>_labels.csv`: `s_id, p_id, u_id, status, correctness, complexity, style, reliability, overall,
+labeling_version`. Формула — [labeling-criteria.md](labeling-criteria.md).
 
 Выборка задач случайная (`--seed 42`) среди задач, у которых не меньше 10 принятых и 10 отклонённых решений.
 Так результаты воспроизводимы, а в каждой задаче есть с чем сравнивать.

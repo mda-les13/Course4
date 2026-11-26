@@ -20,7 +20,7 @@
 | `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
 | `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
 | `thesis/` | Черновики текста глав в Markdown |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
@@ -44,7 +44,10 @@ dotnet test analyzer/CodeQuality.slnx -c Release
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/prepare_codenet.py --problems 50 --name codenet_p50
 dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl data/processed/codenet_p50.jsonl -o data/processed/codenet_p50_metrics.jsonl
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/labeling.py --name codenet_p50
 ```
+
+При изменении порогов или весов в `training/labeling.py` повышать `LABELING_VERSION` и записывать решение в `docs/decisions.md`.
 
 В Windows-консоли Python выводит кириллицу кракозябрами — запускать с `PYTHONIOENCODING=utf8`.
 

@@ -13,9 +13,9 @@ public sealed class SourceAnalyzer
 
     private readonly DiagnosticsRunner runner;
 
-    public SourceAnalyzer(bool useStyleCop)
+    public SourceAnalyzer(bool useStyleCop, bool nullable = false)
     {
-        runner = new DiagnosticsRunner(useStyleCop);
+        runner = new DiagnosticsRunner(useStyleCop, nullable);
     }
 
     public int StyleRuleCount => runner.AnalyzerCount;
@@ -47,6 +47,9 @@ public sealed class SourceAnalyzer
                 MaintainabilityIndex = metrics.MaintainabilityIndex,
                 MinMaintainabilityIndex = metrics.MinMaintainabilityIndex,
                 StyleWarnings = diag.StyleWarnings,
+                StyleRulesViolated = diag.StyleRulesViolated,
+                StyleGroups = diag.StyleGroups,
+                EmptyCatches = metrics.EmptyCatches,
                 Diagnostics = diag.ById,
             };
         }

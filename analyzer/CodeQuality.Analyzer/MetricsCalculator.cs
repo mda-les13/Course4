@@ -21,7 +21,8 @@ public static class MetricsCalculator
         double AvgMethodLines,
         HalsteadStats Halstead,
         double MaintainabilityIndex,
-        double MinMaintainabilityIndex);
+        double MinMaintainabilityIndex,
+        int EmptyCatches);
 
     public static Result Calculate(SyntaxTree tree)
     {
@@ -76,7 +77,8 @@ public static class MetricsCalculator
             methodLines.Count == 0 ? 0 : Math.Round(methodLines.Average(), 2),
             halstead,
             mi,
-            minMi);
+            minMi,
+            root.DescendantNodes().OfType<CatchClauseSyntax>().Count(c => c.Block.Statements.Count == 0));
     }
 
     private static int CodeLinesIn(SyntaxTree tree, SyntaxNode node, HashSet<int> codeLines)

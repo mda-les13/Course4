@@ -48,6 +48,55 @@ public class SourceAnalyzerTests
     }
 
     [Fact]
+    public async Task StyleRulesViolated_CountsDistinctRules_AndGroupsSumToTotal()
+    {
+        var r = await Analyzer.AnalyzeAsync("groups", "public class data_holder { public int x; public int y; }");
+
+        Assert.Equal(r.Diagnostics.Keys.Count(k => k.StartsWith("SA")), r.StyleRulesViolated);
+        Assert.Equal(r.StyleWarnings, r.StyleGroups.Values.Sum());
+        Assert.True(r.StyleGroups.ContainsKey("naming"));
+    }
+
+    [Fact]
+    public async Task Tabs_AreNotCountedAsStyleWarnings()
+    {
+        var r = await Analyzer.AnalyzeAsync("tabs", "public static class C\n{\n\tpublic static int F() => 1;\n}\n");
+
+        Assert.False(r.Diagnostics.ContainsKey("SA1027"));
+    }
+
+    [Fact]
+    public async Task Nullable_IsDisabledByDefault()
+    {
+        const string code = "public static class C { public static int F() { string s = null; return s.Length; } }";
+
+        var byDefault = await Analyzer.AnalyzeAsync("n0", code);
+        var enabled = await new SourceAnalyzer(useStyleCop: false, nullable: true).AnalyzeAsync("n1", code);
+
+        Assert.DoesNotContain(byDefault.Diagnostics.Keys, k => k.StartsWith("CS86"));
+        Assert.Contains(enabled.Diagnostics.Keys, k => k.StartsWith("CS86"));
+    }
+
+    [Fact]
+    public async Task EmptyCatch_IsCounted()
+    {
+        const string code = "public static class C { public static void F() { try { F(); } catch { } try { F(); } catch (System.Exception) { throw; } } }";
+
+        var r = await Analyzer.AnalyzeAsync("catch", code);
+
+        Assert.Equal(1, r.EmptyCatches);
+    }
+
+    [Theory]
+    [InlineData("SA1000", "spacing")]
+    [InlineData("SA1300", "naming")]
+    [InlineData("SA1513", "layout")]
+    [InlineData("SA1600", "documentation")]
+    [InlineData("SX1101", "other")]
+    public void StyleGroup_MapsByRuleNumber(string id, string group) =>
+        Assert.Equal(group, DiagnosticsRunner.StyleGroup(id));
+
+    [Fact]
     public async Task Timeout_ReturnsErrorReport_InsteadOfThrowing()
     {
         using var cts = new CancellationTokenSource();

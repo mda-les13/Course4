@@ -42,6 +42,15 @@ public sealed record FileReport
     /// <summary>Число предупреждений StyleCop после исключения «шумных» правил.</summary>
     public int StyleWarnings { get; init; }
 
+    /// <summary>Число различных нарушенных правил StyleCop — не зависит от длины кода и «построчных» правил.</summary>
+    public int StyleRulesViolated { get; init; }
+
+    /// <summary>Замечания StyleCop по категориям (spacing, readability, ordering, naming, maintainability, layout, documentation).</summary>
+    public SortedDictionary<string, int> StyleGroups { get; init; } = new();
+
+    /// <summary>Пустые блоки catch — ошибки «глотаются» молча.</summary>
+    public int EmptyCatches { get; init; }
+
     /// <summary>Количество срабатываний по идентификаторам диагностик (CSxxxx, SAxxxx).</summary>
     public required SortedDictionary<string, int> Diagnostics { get; init; }
 
