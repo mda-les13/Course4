@@ -1,7 +1,8 @@
 # Утилита cq-analyze
 
-Консольная утилита на C# (Roslyn 4.12, .NET 10) для автоматической разметки датасета.
-Для каждого `.cs`-файла вычисляет метрики кода и собирает диагностики компилятора и StyleCop.
+Консольная утилита на C# (Roslyn 5.0, .NET 10) для автоматической разметки датасета.
+Для каждого `.cs`-файла вычисляет метрики кода и собирает диагностики компилятора, StyleCop и выбранных
+правил надёжности NetAnalyzers.
 
 Исходники: `analyzer/CodeQuality.Analyzer/`
 
@@ -10,7 +11,7 @@
 | `Program.cs` | Разбор аргументов, источники входных данных, параллельная обработка, запись JSONL |
 | `SourceAnalyzer.cs` | Анализ одного исходного текста (метрики + диагностики); потокобезопасен |
 | `MetricsCalculator.cs` | Метрики по синтаксическому дереву |
-| `DiagnosticsRunner.cs` | Компиляция, диагностики компилятора, запуск правил StyleCop |
+| `DiagnosticsRunner.cs` | Компиляция, диагностики компилятора, запуск правил StyleCop и NetAnalyzers |
 | `Models.cs` | Формат выходной записи |
 
 ## Запуск
@@ -25,7 +26,9 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl 
 - `--jsonl` — код берётся из JSONL со строками `{"id": "...", "code": "..."}` (так размечается датасет без
   создания сотен тысяч файлов на диске).
 - Без `-o` результат пишется в stdout; ход работы и сводка — в stderr.
-- `--no-stylecop` — только метрики и диагностики компилятора (быстрее).
+- `--no-stylecop` — без правил StyleCop (быстрее).
+- `--no-quality` — без правил NetAnalyzers.
+- `--list-rules` — вывести все правила NetAnalyzers: id, категория, включено ли (`on`/`off`), название.
 - `--nullable` — включить nullable-контекст. По умолчанию выключен: для кода, написанного до C# 8, он даёт
   массу предупреждений CS86xx, не связанных с качеством (D-008).
 - `--threads N` — число потоков (по умолчанию — число ядер). Обработка идёт пакетами по 512, порядок строк
@@ -33,7 +36,8 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl 
 - `--max-chars N` — более длинные исходники пропускаются с `error: "TooLarge: ..."` (по умолчанию 50 000).
 - `--timeout S` — ограничение на файл (по умолчанию 60 с); при превышении — `error: "Timeout"`, прогон продолжается.
 
-Производительность: 7 836 решений CodeNet — 96 с на 16 потоках (~82 решения/с) со всеми правилами StyleCop.
+Производительность: 7 836 решений CodeNet — 116 с на 16 потоках (~68 решений/с) со StyleCop и NetAnalyzers
+(без NetAnalyzers — 98 с).
 
 ## Тесты
 
@@ -44,7 +48,8 @@ dotnet test analyzer/CodeQuality.slnx -c Release
 `CodeQuality.Analyzer.Tests` (xUnit): метрики на фрагментах со значениями, посчитанными вручную
 (сложность, вложенность, `else if`, строки, top-level statements, индекс сопровождаемости по методам),
 и сквозные проверки `SourceAnalyzer` (компилируемость, CS0029/CS0219, загрузка StyleCop и исключённые правила,
-группы правил и число различных правил, табуляция, nullable по умолчанию, пустой `catch`, таймаут) — 21 тест.
+группы правил и число различных правил, табуляция, nullable по умолчанию, пустой `catch`, правила NetAnalyzers
+включены и исключены, длина в токенах не зависит от форматирования, таймаут) — 24 теста.
 
 ## Формат вывода (одна строка JSONL на файл)
 
@@ -61,6 +66,8 @@ dotnet test analyzer/CodeQuality.slnx -c Release
   "complexity": {"total": 8, "max": 2, "avg": 1.6},
   "maxNesting": 1,
   "maxMethodLines": 11,
+  "maxMethodTokens": 60,
+  "maxLineLength": 72,
   "avgMethodLines": 6.4,
   "halstead": {"distinctOperators": 30, "distinctOperands": 25, "length": 198, "volume": 1144.71},
   "maintainabilityIndex": 73.19,
@@ -68,6 +75,7 @@ dotnet test analyzer/CodeQuality.slnx -c Release
   "styleWarnings": 0,
   "styleRulesViolated": 0,
   "styleGroups": {},
+  "qualityWarnings": 0,
   "emptyCatches": 0,
   "diagnostics": {}
 }
@@ -84,11 +92,14 @@ dotnet test analyzer/CodeQuality.slnx -c Release
 | `complexity` | цикломатическая сложность: сумма, максимум и среднее по методам |
 | `maxNesting` | максимальная глубина вложенности управляющих конструкций |
 | `maxMethodLines`, `avgMethodLines` | длина методов в строках |
+| `maxMethodTokens` | длина самого длинного метода в токенах — не зависит от форматирования |
+| `maxLineLength` | длина самой длинной строки в символах — признак сжатого кода |
 | `halstead` | метрики Холстеда по файлу |
 | `maintainabilityIndex`, `minMaintainabilityIndex` | индекс сопровождаемости: среднее и минимум по методам |
 | `styleWarnings` | число замечаний StyleCop (без исключённых правил) |
 | `styleRulesViolated` | число **различных** нарушенных правил StyleCop — не зависит от длины кода |
 | `styleGroups` | замечания StyleCop по категориям: `spacing` (SA10xx), `readability` (SA11xx), `ordering` (SA12xx), `naming` (SA13xx), `maintainability` (SA14xx), `layout` (SA15xx), `documentation` (SA16xx) |
+| `qualityWarnings` | число срабатываний выбранных правил NetAnalyzers (CAxxxx) — вероятные ошибки (D-010) |
 | `emptyCatches` | число пустых блоков `catch` |
 | `diagnostics` | количество срабатываний по идентификаторам (`CS0168`, `SA1003`, …) |
 | `error` | есть, только если файл не удалось обработать |
@@ -120,7 +131,11 @@ MI = max(0, (171 − 5.2·ln V − 0.23·CC − 16.2·ln LOC) · 100 / 171)
 
 **Диагностики:** файл компилируется как `DynamicallyLinkedLibrary` (nullable-контекст выключен, см. `--nullable`) со ссылками на сборки
 `System.*` текущей среды выполнения. Правила StyleCop 1.2.0 (182 анализатора) загружаются из
-`analyzers/StyleCop.Analyzers.dll` рядом с утилитой. Исключённые правила и причины — [D-005](decisions.md).
+`analyzers/StyleCop.Analyzers.dll` рядом с утилитой. Исключённые правила и причины — [D-005](decisions.md), [D-007](decisions.md).
+Правила NetAnalyzers 10.0 загружаются из `analyzers/Microsoft.CodeAnalysis*.NetAnalyzers.dll`; включено 56 правил
+(категории Reliability и Usage и отдельные правила, за вычетом рекомендаций по проектированию API) — [D-010](decisions.md).
+Большинство правил CA по умолчанию выключены, поэтому выбранные включаются явно (`SpecificDiagnosticOptions`),
+а анализаторы без выбранных правил не загружаются.
 
 ## Известные ограничения
 
@@ -129,6 +144,7 @@ MI = max(0, (171 − 5.2·ln V − 0.23·CC − 16.2·ln LOC) · 100 / 171)
 - Сырые счётчики (`styleWarnings`, `diagnostics`) растут с длиной кода — при разметке нормировать на 100 строк кода.
 - `styleWarnings` растёт с длиной кода и раздувается «построчными» правилами; для разметки используются
   `styleRulesViolated` и плотность замечаний на 100 строк. SA1027 (табуляция) исключено (D-007).
-- Признаки, считающие строки (`lines`, `maxMethodLines`), обманывает сжатый код в одну строку.
+- Признаки, считающие строки (`lines`, `maxMethodLines`), зависят от форматирования; для разметки используется
+  `maxMethodTokens`, а сжатый код выявляет `maxLineLength`.
 - Компилируемость проверяется современным Roslyn: код под старые компиляторы (например, Mono на онлайн-судьях)
   может оцениваться иначе, чем у судьи (на CodeNet совпадение 99,7% для решений без Compile Error).

@@ -29,6 +29,12 @@ public sealed record FileReport
 
     public int MaxMethodLines { get; init; }
 
+    /// <summary>Длина самого длинного метода в токенах — не зависит от форматирования.</summary>
+    public int MaxMethodTokens { get; init; }
+
+    /// <summary>Длина самой длинной строки в символах — признак сжатого (минифицированного) кода.</summary>
+    public int MaxLineLength { get; init; }
+
     public double AvgMethodLines { get; init; }
 
     public required HalsteadStats Halstead { get; init; }
@@ -47,6 +53,9 @@ public sealed record FileReport
 
     /// <summary>Замечания StyleCop по категориям (spacing, readability, ordering, naming, maintainability, layout, documentation).</summary>
     public SortedDictionary<string, int> StyleGroups { get; init; } = new();
+
+    /// <summary>Число срабатываний выбранных правил NetAnalyzers (CAxxxx) — вероятные ошибки (D-010).</summary>
+    public int QualityWarnings { get; init; }
 
     /// <summary>Пустые блоки catch — ошибки «глотаются» молча.</summary>
     public int EmptyCatches { get; init; }

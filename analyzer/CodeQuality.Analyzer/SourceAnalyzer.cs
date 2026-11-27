@@ -13,12 +13,16 @@ public sealed class SourceAnalyzer
 
     private readonly DiagnosticsRunner runner;
 
-    public SourceAnalyzer(bool useStyleCop, bool nullable = false)
+    public SourceAnalyzer(bool useStyleCop, bool nullable = false, bool useQualityRules = true)
     {
-        runner = new DiagnosticsRunner(useStyleCop, nullable);
+        runner = new DiagnosticsRunner(useStyleCop, nullable, useQualityRules);
     }
 
-    public int StyleRuleCount => runner.AnalyzerCount;
+    /// <summary>Число загруженных анализаторов (StyleCop + NetAnalyzers).</summary>
+    public int AnalyzerCount => runner.AnalyzerCount;
+
+    /// <summary>Число включённых правил NetAnalyzers.</summary>
+    public int QualityRuleCount => runner.QualityRuleCount;
 
     public async Task<FileReport> AnalyzeAsync(string id, string source, CancellationToken ct = default)
     {
@@ -42,12 +46,15 @@ public sealed class SourceAnalyzer
                 Complexity = metrics.Complexity,
                 MaxNesting = metrics.MaxNesting,
                 MaxMethodLines = metrics.MaxMethodLines,
+                MaxMethodTokens = metrics.MaxMethodTokens,
+                MaxLineLength = metrics.MaxLineLength,
                 AvgMethodLines = metrics.AvgMethodLines,
                 Halstead = metrics.Halstead,
                 MaintainabilityIndex = metrics.MaintainabilityIndex,
                 MinMaintainabilityIndex = metrics.MinMaintainabilityIndex,
                 StyleWarnings = diag.StyleWarnings,
                 StyleRulesViolated = diag.StyleRulesViolated,
+                QualityWarnings = diag.QualityWarnings,
                 StyleGroups = diag.StyleGroups,
                 EmptyCatches = metrics.EmptyCatches,
                 Diagnostics = diag.ById,

@@ -32,7 +32,38 @@ public sealed class DiagnosticsRunner
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(LoadFrameworkReferences);
 
+    /// <summary>
+    /// Правила NetAnalyzers, которые включаются при анализе. Выбор — docs/decisions.md (D-010):
+    /// категории «Reliability» и «Usage» целиком (ошибки, а не стиль или производительность)
+    /// и отдельные правила из других категорий, указывающие на вероятные ошибки.
+    /// </summary>
+    public static readonly ImmutableHashSet<string> EnabledQualityCategories = ImmutableHashSet.Create("Reliability", "Usage");
+
+    public static readonly ImmutableHashSet<string> EnabledQualityRules = ImmutableHashSet.Create(
+        "CA1806", // результат вызова игнорируется (например, s.Trim() без присваивания)
+        "CA1031", // перехват общего Exception
+        "CA1821"); // пустой финализатор
+
+    /// <summary>
+    /// Правила из включённых категорий, которые являются рекомендациями по проектированию библиотек
+    /// или по стилю, а не признаками ошибок (D-010).
+    /// </summary>
+    public static readonly ImmutableHashSet<string> ExcludedQualityRules = ImmutableHashSet.Create(
+        "CA2007", // ConfigureAwait — рекомендация для библиотек
+        "CA2211", // открытые нестатические-константные поля — проектирование API (типично для олимпиадного кода)
+        "CA2216", // финализатор у disposable-типов — проектирование
+        "CA2225", // именованные альтернативы перегруженным операторам — проектирование API
+        "CA2227", // свойства-коллекции только для чтения — проектирование API
+        "CA2234", // System.Uri вместо строк — проектирование API
+        "CA2235", // сериализация полей
+        "CA2237", // сериализация типов
+        "CA2249", // string.Contains вместо IndexOf — стиль
+        "CA2251", // string.Equals вместо Compare — стиль
+        "CA2263", // обобщённая перегрузка — стиль
+        "CA2266"); // file-based programs — неприменимо к фрагментам
+
     private readonly ImmutableArray<DiagnosticAnalyzer> _analyzers;
+    private readonly ImmutableDictionary<string, ReportDiagnostic> _specificOptions;
     private readonly NullableContextOptions _nullable;
 
     /// <param name="useStyleCop">Запускать правила StyleCop.</param>
@@ -40,13 +71,61 @@ public sealed class DiagnosticsRunner
     /// Включить nullable-контекст. По умолчанию выключен — как в C# без настроек проекта: иначе код,
     /// написанный до C# 8, получает массу предупреждений CS86xx, не связанных с качеством (D-008).
     /// </param>
-    public DiagnosticsRunner(bool useStyleCop, bool nullable = false)
+    /// <param name="useQualityRules">Запускать выбранные правила NetAnalyzers (CAxxxx).</param>
+    public DiagnosticsRunner(bool useStyleCop, bool nullable = false, bool useQualityRules = true)
     {
-        _analyzers = useStyleCop ? LoadStyleCopAnalyzers() : ImmutableArray<DiagnosticAnalyzer>.Empty;
+        var analyzers = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
+        if (useStyleCop)
+        {
+            analyzers.AddRange(LoadAnalyzers("StyleCop.Analyzers.dll"));
+        }
+
+        var specific = ImmutableDictionary.CreateBuilder<string, ReportDiagnostic>();
+        if (useQualityRules)
+        {
+            // Правила NetAnalyzers по большей части выключены по умолчанию: включаем выбранные явно,
+            // а анализаторы, у которых нет ни одного выбранного правила, не загружаем вовсе.
+            foreach (var analyzer in LoadAnalyzers("Microsoft.CodeAnalysis.NetAnalyzers.dll", "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll"))
+            {
+                if (!analyzer.SupportedDiagnostics.Any(IsEnabledQualityRule))
+                {
+                    continue;
+                }
+
+                analyzers.Add(analyzer);
+                foreach (var d in analyzer.SupportedDiagnostics)
+                {
+                    specific[d.Id] = IsEnabledQualityRule(d) ? ReportDiagnostic.Warn : ReportDiagnostic.Suppress;
+                }
+            }
+
+            QualityRuleCount = specific.Count(kv => kv.Value == ReportDiagnostic.Warn);
+        }
+
+        _analyzers = analyzers.ToImmutable();
+        _specificOptions = specific.ToImmutable();
         _nullable = nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable;
     }
 
     public int AnalyzerCount => _analyzers.Length;
+
+    /// <summary>Число включённых правил NetAnalyzers.</summary>
+    public int QualityRuleCount { get; }
+
+    private static bool IsEnabledQualityRule(DiagnosticDescriptor d) =>
+        d.Id.StartsWith("CA", StringComparison.Ordinal)
+        && !ExcludedQualityRules.Contains(d.Id)
+        && (EnabledQualityCategories.Contains(d.Category) || EnabledQualityRules.Contains(d.Id));
+
+    /// <summary>Все правила NetAnalyzers (для выбора и документации): id, категория, включено ли у нас, название.</summary>
+    public static IEnumerable<(string Id, string Category, string Title, bool Enabled)> ListQualityRules() =>
+        LoadAnalyzers("Microsoft.CodeAnalysis.NetAnalyzers.dll", "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll")
+            .SelectMany(a => a.SupportedDiagnostics)
+            .Where(d => d.Id.StartsWith("CA", StringComparison.Ordinal))
+            .GroupBy(d => d.Id)
+            .Select(g => g.First())
+            .OrderBy(d => d.Id, StringComparer.Ordinal)
+            .Select(d => (d.Id, d.Category, d.Title.ToString(), IsEnabledQualityRule(d)));
 
     public sealed record Result(
         bool Compiles,
@@ -54,6 +133,7 @@ public sealed class DiagnosticsRunner
         int Warnings,
         int StyleWarnings,
         int StyleRulesViolated,
+        int QualityWarnings,
         SortedDictionary<string, int> StyleGroups,
         SortedDictionary<string, int> ById);
 
@@ -79,7 +159,8 @@ public sealed class DiagnosticsRunner
             "Snippet",
             new[] { tree },
             References.Value,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: _nullable));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: _nullable)
+                .WithSpecificDiagnosticOptions(_specificOptions));
 
         var compilerDiagnostics = compilation.GetDiagnostics(ct);
         var all = compilerDiagnostics.AsEnumerable();
@@ -112,7 +193,9 @@ public sealed class DiagnosticsRunner
             groups[g] = groups.GetValueOrDefault(g) + count;
         }
 
-        return new Result(errors == 0, errors, warnings, styleIds.Sum(kv => kv.Value), styleIds.Count, groups, byId);
+        var quality = relevant.Count(d => d.Id.StartsWith("CA", StringComparison.Ordinal));
+
+        return new Result(errors == 0, errors, warnings, styleIds.Sum(kv => kv.Value), styleIds.Count, quality, groups, byId);
     }
 
     private static AnalyzerOptions AnalyzerOptions() => new(ImmutableArray<AdditionalText>.Empty);
@@ -129,20 +212,37 @@ public sealed class DiagnosticsRunner
             .ToImmutableArray();
     }
 
-    /// <summary>Загружает все анализаторы из StyleCop.Analyzers.dll, скопированной в analyzers/.</summary>
-    private static ImmutableArray<DiagnosticAnalyzer> LoadStyleCopAnalyzers()
+    /// <summary>Загружает все C#-анализаторы из указанных сборок в папке analyzers/ рядом с утилитой.</summary>
+    private static ImmutableArray<DiagnosticAnalyzer> LoadAnalyzers(params string[] fileNames)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "analyzers", "StyleCop.Analyzers.dll");
-        if (!File.Exists(path))
+        var result = ImmutableArray.CreateBuilder<DiagnosticAnalyzer>();
+        foreach (var fileName in fileNames)
         {
-            throw new FileNotFoundException("Не найдена сборка StyleCop.Analyzers.dll рядом с утилитой.", path);
+            var path = Path.Combine(AppContext.BaseDirectory, "analyzers", fileName);
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException($"Не найдена сборка {fileName} рядом с утилитой.", path);
+            }
+
+            var assembly = Assembly.LoadFrom(path);
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                // В сборках NetAnalyzers есть и исправления кода (code fixes), которым нужна библиотека
+                // Microsoft.CodeAnalysis.Workspaces. Анализаторам она не нужна — берём загрузившиеся типы.
+                types = ex.Types.Where(t => t is not null).ToArray()!;
+            }
+
+            result.AddRange(types
+                .Where(t => !t.IsAbstract && typeof(DiagnosticAnalyzer).IsAssignableFrom(t)
+                            && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>()?.Languages.Contains(LanguageNames.CSharp) == true)
+                .Select(t => (DiagnosticAnalyzer)Activator.CreateInstance(t)!));
         }
 
-        var assembly = Assembly.LoadFrom(path);
-        return assembly.GetTypes()
-            .Where(t => !t.IsAbstract && typeof(DiagnosticAnalyzer).IsAssignableFrom(t)
-                        && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>()?.Languages.Contains(LanguageNames.CSharp) == true)
-            .Select(t => (DiagnosticAnalyzer)Activator.CreateInstance(t)!)
-            .ToImmutableArray();
+        return result.ToImmutable();
     }
 }

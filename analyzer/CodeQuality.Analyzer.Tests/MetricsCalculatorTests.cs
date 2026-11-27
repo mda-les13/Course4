@@ -105,6 +105,33 @@ public class MetricsCalculatorTests
     }
 
     [Fact]
+    public void MethodTokens_DoNotDependOnFormatting()
+    {
+        const string spread = """
+            class C
+            {
+                int F(int a)
+                {
+                    if (a > 0)
+                    {
+                        return a * 2;
+                    }
+
+                    return -a;
+                }
+            }
+            """;
+        const string minified = "class C { int F(int a) { if (a > 0) { return a * 2; } return -a; } }";
+
+        var r1 = Calc(spread);
+        var r2 = Calc(minified);
+
+        Assert.Equal(r1.MaxMethodTokens, r2.MaxMethodTokens);
+        Assert.True(r1.MaxMethodLines > r2.MaxMethodLines);
+        Assert.Equal(minified.Length, r2.MaxLineLength);
+    }
+
+    [Fact]
     public void MaintainabilityIndex_IsPerMethod_NotPenalizedByFileLength()
     {
         // Десять одинаковых простых методов: индекс по методам не должен падать по сравнению с одним методом.

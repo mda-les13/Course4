@@ -4,6 +4,10 @@
 **«Языковая модель для оценки программного кода на языке C#»**.
 Модель получает фрагмент C#-кода и выставляет оценку качества по критериям; в дипломе она также будет писать текстовые замечания.
 
+> **Срок сдачи курсовой — 11 декабря 2026 года.** Даты в `План курсовой работы.md` и в бланке задания
+> (февраль–май 2027) неверны. Приоритет — то, без чего работу не сдать: текст всех глав, базовые методы и одна
+> дообученная модель, минимальное приложение. Остальное (Qwen + LoRA, расширенная ручная проверка) — в диплом.
+
 Общение и документация — на русском. Идентификаторы в коде — на английском, комментарии в коде — на русском.
 
 ## Где что лежит
@@ -11,16 +15,17 @@
 | Путь | Что там |
 |---|---|
 | `План курсовой работы.md` | Полный план: структура глав, разделение «курсовая / диплом», риски |
+| `docs/schedule.md` | **График до сдачи 11.12.2026** — что и когда делаем, что переносится в диплом |
 | `docs/progress.md` | **Журнал работы** — что сделано, что дальше. Читать в начале сессии |
 | `docs/decisions.md` | Журнал решений (D-001, D-002, …) с обоснованиями — материал для текста работы |
 | `docs/analyzer.md` | Утилита `cq-analyze`: запуск, формат вывода, формулы метрик, тесты |
 | `docs/dataset.md` | Источник данных (CodeNet с Hugging Face) и пайплайн разметки |
 | `docs/labeling-criteria.md` | Критерии оценки кода и черновик схемы разметки (требует согласования с руководителем) |
 | `docs/sources.md` | Таблица источников для главы 1 |
-| `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
+| `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn 5.0 со StyleCop и NetAnalyzers (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
 | `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
 | `thesis/` | Черновики текста глав в Markdown |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
@@ -45,7 +50,11 @@ PYTHONIOENCODING=utf8 .venv/Scripts/python training/prepare_codenet.py --problem
 dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl data/processed/codenet_p50.jsonl -o data/processed/codenet_p50_metrics.jsonl
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/labeling.py --name codenet_p50
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/split.py --name codenet_p50 --mode both
 ```
+
+Весь датасет размечен как `codenet_all` (`data/processed/codenet_all_*`, ~1,1 ГБ; `cq-analyze` идёт ~40 мин —
+запускать в фоне). Основное разбиение — `codenet_all_split.csv` (D-012).
 
 При изменении порогов или весов в `training/labeling.py` повышать `LABELING_VERSION` и записывать решение в `docs/decisions.md`.
 
@@ -73,4 +82,5 @@ PYTHONIOENCODING=utf8 .venv/Scripts/python training/labeling.py --name codenet_p
 - Большие данные и веса моделей в git не класть (см. `.gitignore`).
 - `Пример/` и `*.docx` — личные документы пользователя, в git не входят.
 - В `analyzer/` StyleCop подключён **не** как анализатор сборки, а как набор правил, которые утилита загружает
-  во время выполнения (`analyzers/StyleCop.Analyzers.dll`). Не убирать target `ExcludeStyleCopFromOwnBuild` из csproj.
+  во время выполнения (`analyzers/StyleCop.Analyzers.dll`); так же подключены NetAnalyzers. Не убирать target
+  `ExcludeStyleCopFromOwnBuild` из csproj.

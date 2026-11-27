@@ -39,9 +39,14 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl 
 # 3. сопоставление с вердиктами -> <name>_report.md, <name>_hist.png
 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
 
-# 4. оценки по критериям (формула v1.0) -> <name>_labels.csv, <name>_labels_report.md, <name>_labels_hist.png
+# 4. оценки по критериям -> <name>_labels.csv, <name>_labels_report.md, <name>_labels_hist.png
 .venv/Scripts/python training/labeling.py --name codenet_p50
+
+# 5. разбиение train/val/test без утечек -> <name>_split.csv, <name>_split_report.md
+.venv/Scripts/python training/split.py --name codenet_p50 --mode both
 ```
+
+Весь датасет — то же самое с `prepare_codenet.py --all --name codenet_all` (около часа на шаг 2).
 
 Формат `<name>_labels.csv`: `s_id, p_id, u_id, status, correctness, complexity, style, reliability, overall,
 labeling_version`. Формула — [labeling-criteria.md](labeling-criteria.md).

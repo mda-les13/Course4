@@ -22,7 +22,9 @@ public static class MetricsCalculator
         HalsteadStats Halstead,
         double MaintainabilityIndex,
         double MinMaintainabilityIndex,
-        int EmptyCatches);
+        int EmptyCatches,
+        int MaxMethodTokens,
+        int MaxLineLength);
 
     public static Result Calculate(SyntaxTree tree)
     {
@@ -35,6 +37,9 @@ public static class MetricsCalculator
         var members = GetMethodLikeMembers(root).ToList();
         var complexities = members.Select(CyclomaticComplexity).ToList();
         var methodLines = members.Select(m => LineSpan(tree, m)).ToList();
+
+        // Длина метода в токенах не зависит от форматирования: сжатый в одну строку код её не обманет.
+        var methodTokens = members.Select(m => m.DescendantTokens().Count()).ToList();
         var maxNesting = members.Count == 0 ? 0 : members.Max(MaxNestingDepth);
 
         // Код верхнего уровня (top-level statements) тоже считаем «методом».
@@ -43,6 +48,7 @@ public static class MetricsCalculator
         {
             complexities.Add(1 + globals.Sum(g => DecisionPoints(g)));
             methodLines.Add(globals.Sum(g => LineSpan(tree, g)));
+            methodTokens.Add(globals.Sum(g => g.DescendantTokens().Count()));
             maxNesting = Math.Max(maxNesting, globals.Max(MaxNestingDepth));
         }
 
@@ -78,7 +84,9 @@ public static class MetricsCalculator
             halstead,
             mi,
             minMi,
-            root.DescendantNodes().OfType<CatchClauseSyntax>().Count(c => c.Block.Statements.Count == 0));
+            root.DescendantNodes().OfType<CatchClauseSyntax>().Count(c => c.Block.Statements.Count == 0),
+            methodTokens.Count == 0 ? 0 : methodTokens.Max(),
+            tree.GetText().Lines.Count == 0 ? 0 : tree.GetText().Lines.Max(l => l.Span.Length));
     }
 
     private static int CodeLinesIn(SyntaxTree tree, SyntaxNode node, HashSet<int> codeLines)

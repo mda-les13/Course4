@@ -10,13 +10,25 @@ using CodeQuality.Analyzer;
 //   cq-analyze <файл.cs | папка>  [опции]   — анализ файлов .cs
 //   cq-analyze --jsonl <in.jsonl> [опции]   — анализ кода из JSONL, строки вида {"id": "...", "code": "..."}
 //
-// Опции: -o out.jsonl, --no-stylecop, --nullable (включить nullable-контекст), --threads N (по умолчанию — число ядер),
+// Опции: -o out.jsonl, --no-stylecop, --no-quality (без правил NetAnalyzers), --nullable (включить nullable-контекст),
+//        --threads N (по умолчанию — число ядер),
 //        --max-chars N (длиннее — пропуск, по умолчанию 50000), --timeout S (на файл, по умолчанию 60).
 // Порядок строк в выводе совпадает с порядком входных данных.
 
 Console.OutputEncoding = Encoding.UTF8;
 const string Usage = "Использование: cq-analyze <файл.cs | папка> | --jsonl <in.jsonl> "
-                     + "[-o out.jsonl] [--no-stylecop] [--nullable] [--threads N] [--max-chars N] [--timeout S]";
+                     + "[-o out.jsonl] [--no-stylecop] [--no-quality] [--nullable] [--threads N] [--max-chars N] [--timeout S] | --list-rules";
+
+if (args.Contains("--list-rules"))
+{
+    // Справка по правилам NetAnalyzers: id, категория, включено ли у нас, название.
+    foreach (var (id, category, title, enabled) in DiagnosticsRunner.ListQualityRules())
+    {
+        Console.WriteLine($"{id}\t{category}\t{(enabled ? "on" : "off")}\t{title}");
+    }
+
+    return 0;
+}
 
 if (args.Length == 0 || args.Contains("-h") || args.Contains("--help"))
 {
@@ -89,7 +101,10 @@ else
     inputs = files.Select(f => (Path.GetRelativePath(baseDir, f).Replace('\\', '/'), (Func<Task<string>>)(() => File.ReadAllTextAsync(f))));
 }
 
-var analyzer = new SourceAnalyzer(useStyleCop: !args.Contains("--no-stylecop"), nullable: args.Contains("--nullable"));
+var analyzer = new SourceAnalyzer(
+    useStyleCop: !args.Contains("--no-stylecop"),
+    nullable: args.Contains("--nullable"),
+    useQualityRules: !args.Contains("--no-quality"));
 
 await using var writer = outputPath is null
     ? new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false))
@@ -140,7 +155,7 @@ foreach (var batch in inputs.Chunk(BatchSize))
 await writer.FlushAsync();
 Console.Error.WriteLine(
     $"Проанализировано: {total} (ошибок: {failed}) за {sw.Elapsed.TotalSeconds:F1} c; "
-    + $"потоков: {threads}; правил StyleCop: {analyzer.StyleRuleCount}.");
+    + $"потоков: {threads}; анализаторов: {analyzer.AnalyzerCount}; правил NetAnalyzers: {analyzer.QualityRuleCount}.");
 return 0;
 
 /// <summary>Строка входного JSONL.</summary>

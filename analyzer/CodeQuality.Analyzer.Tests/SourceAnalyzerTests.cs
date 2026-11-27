@@ -42,7 +42,7 @@ public class SourceAnalyzerTests
     {
         var r = await Analyzer.AnalyzeAsync("style", "public class data_holder { public int x; }");
 
-        Assert.True(Analyzer.StyleRuleCount > 100);
+        Assert.True(Analyzer.AnalyzerCount > 100);
         Assert.True(r.Diagnostics.ContainsKey("SA1300")); // имя типа с маленькой буквы
         Assert.DoesNotContain(r.Diagnostics.Keys, k => DiagnosticsRunner.IgnoredStyleRules.Contains(k));
     }
@@ -85,6 +85,44 @@ public class SourceAnalyzerTests
         var r = await Analyzer.AnalyzeAsync("catch", code);
 
         Assert.Equal(1, r.EmptyCatches);
+    }
+
+    [Fact]
+    public async Task QualityRules_ReportLikelyBugs()
+    {
+        // CA1806: результат s.Trim() игнорируется (строки неизменяемы); CA2245: присваивание свойства самому себе.
+        const string code = """
+            public class C
+            {
+                public int P { get; set; }
+
+                public void F(string s)
+                {
+                    s.Trim();
+                    P = P;
+                }
+            }
+            """;
+
+        var r = await Analyzer.AnalyzeAsync("ca", code);
+
+        Assert.True(Analyzer.QualityRuleCount > 40);
+        Assert.True(r.Diagnostics.ContainsKey("CA1806"));
+        Assert.True(r.Diagnostics.ContainsKey("CA2245"));
+        Assert.Equal(r.Diagnostics.Where(kv => kv.Key.StartsWith("CA")).Sum(kv => kv.Value), r.QualityWarnings);
+    }
+
+    [Fact]
+    public async Task QualityRules_ExcludedAndDisabledRulesAreNotReported()
+    {
+        // CA1822 (метод можно сделать static) — из категории Performance, не включена;
+        // CA2211 (видимое изменяемое статическое поле) — исключено как проектирование API.
+        const string code = "public class C { public static int Counter; public int Get() { return 1; } }";
+
+        var r = await Analyzer.AnalyzeAsync("ca-off", code);
+
+        Assert.False(r.Diagnostics.ContainsKey("CA1822"));
+        Assert.False(r.Diagnostics.ContainsKey("CA2211"));
     }
 
     [Theory]

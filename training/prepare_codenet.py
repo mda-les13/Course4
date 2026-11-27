@@ -9,6 +9,7 @@
 
 Пример:
   python training/prepare_codenet.py --problems 50 --name codenet_p50
+  python training/prepare_codenet.py --all --name codenet_all
   python training/prepare_codenet.py --stats-only
 """
 
@@ -63,6 +64,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--name", default="codenet_p50", help="префикс выходных файлов")
     ap.add_argument("--stats-only", action="store_true", help="только статистика по всему датасету")
+    ap.add_argument("--all", action="store_true", help="все задачи и все решения (без отбора)")
     args = ap.parse_args()
 
     meta = load(META_COLUMNS)
@@ -70,7 +72,7 @@ def main() -> None:
     if args.stats_only:
         return
 
-    problems = select_problems(meta, args.problems, args.min_each, args.seed)
+    problems = sorted(meta.p_id.unique()) if args.all else select_problems(meta, args.problems, args.min_each, args.seed)
     subset_ids = set(meta.loc[meta.p_id.isin(problems), "s_id"])
 
     full = load(["s_id", "code"])

@@ -7,7 +7,7 @@
 Вход:  data/processed/<name>_metrics.jsonl (cq-analyze) и <name>_meta.csv (вердикты).
 Выход: data/processed/<name>_labels.csv, отчёт <name>_labels_report.md, гистограммы <name>_labels_hist.png.
 
-Обоснование критериев, порогов и весов — docs/labeling-criteria.md и docs/decisions.md (D-009).
+Обоснование критериев, порогов и весов — docs/labeling-criteria.md и docs/decisions.md (D-009, D-011).
 Версия формулы хранится в LABELING_VERSION: при любом изменении порогов или весов её нужно увеличивать,
 чтобы не смешивать разметки разных версий.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-LABELING_VERSION = "1.0"
+LABELING_VERSION = "1.1"
 
 ROOT = Path(__file__).resolve().parents[1]
 PROC = ROOT / "data" / "processed"
@@ -53,12 +53,16 @@ THRESHOLDS = {
     # Сложность — ориентиры из литературы и инструментов статического анализа:
     "cc_max": (5, 20),  # цикломатическая сложность метода: 1–10 простой, 11–20 умеренный (SEI), > 20 — сложный
     "max_nesting": (2, 6),  # SonarQube S134: вложенность больше 3 — замечание
-    "max_method_lines": (30, 120),  # SonarQube S138: метод длиннее ~80 строк — замечание
+    # Длина метода в токенах, а не в строках: сжатый код не обманывает (v1.1). ~7 токенов на строку на codenet_p50,
+    # т. е. 200 → 800 токенов соответствует прежним 30 → 120 строкам (SonarQube S138: метод длиннее ~80 строк).
+    "max_method_tokens": (200, 800),
     # Стиль — общепринятых порогов нет; границы выбраны около 10-го и выше 90-го процентиля codenet_p50:
     "style_rules": (3, 25),  # число различных нарушенных правил StyleCop
     "style_per_100": (15, 200),  # замечаний StyleCop на 100 строк кода
+    "max_line_length": (120, 400),  # самая длинная строка: > 120 символов — плохо читается, сотни — сжатый код (v1.1)
     # Надёжность:
-    "warn_per_100": (0, 5),  # предупреждений компилятора на 100 строк кода
+    # Предупреждения компилятора + выбранные правила NetAnalyzers (CAxxxx) на 100 строк кода (v1.1, D-010).
+    "warn_per_100": (0, 10),
 }
 EMPTY_CATCH_PENALTY = 3.0  # баллов за каждый пустой catch
 
@@ -83,9 +87,11 @@ def features_from_report(r: dict) -> dict:
         "cc_max": r["complexity"]["max"],
         "max_nesting": r["maxNesting"],
         "max_method_lines": r["maxMethodLines"],
+        "max_method_tokens": r.get("maxMethodTokens", 0),
+        "max_line_length": r.get("maxLineLength", 0),
         "style_rules": r.get("styleRulesViolated", 0),
         "style_per_100": 100 * r["styleWarnings"] / code,
-        "warn_per_100": 100 * r["compilerWarnings"] / code,
+        "warn_per_100": 100 * (r["compilerWarnings"] + r.get("qualityWarnings", 0)) / code,
         "empty_catches": r.get("emptyCatches", 0),
     }
 
@@ -103,13 +109,18 @@ def score(df: pd.DataFrame) -> pd.DataFrame:
     out["complexity"] = np.mean([
         linear_score(out.cc_max, *t["cc_max"]),
         linear_score(out.max_nesting, *t["max_nesting"]),
-        linear_score(out.max_method_lines, *t["max_method_lines"]),
+        linear_score(out.max_method_tokens, *t["max_method_tokens"]),
     ], axis=0)
 
-    out["style"] = np.mean([
-        linear_score(out.style_rules, *t["style_rules"]),
-        linear_score(out.style_per_100, *t["style_per_100"]),
-    ], axis=0)
+    # Длинная строка — ограничение сверху, а не слагаемое: у 98% файлов она даёт 10 баллов и при усреднении
+    # только размывала бы оценку; а сжатый в несколько строк код должен получать низкий стиль (v1.1).
+    out["style"] = np.minimum(
+        np.mean([
+            linear_score(out.style_rules, *t["style_rules"]),
+            linear_score(out.style_per_100, *t["style_per_100"]),
+        ], axis=0),
+        linear_score(out.max_line_length, *t["max_line_length"]),
+    )
 
     # Предупреждения компилятора осмысленны только для компилируемого кода.
     reliability = linear_score(out.warn_per_100, *t["warn_per_100"]) - EMPTY_CATCH_PENALTY * out.empty_catches
