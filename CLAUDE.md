@@ -25,9 +25,10 @@
 | `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn 5.0 со StyleCop и NetAnalyzers (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам), `data.py` (общая загрузка данных и метрики качества), `baselines.py` (базовые методы B0–B2); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
 | `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
-| `thesis/` | Черновики текста глав в Markdown |
+| `results/` | Результаты экспериментов для текста (коммитятся): `baselines.md/json` |
+| `thesis/` | Черновики текста глав в Markdown; ссылки на источники — метки `[src:Ключ]` (см. `thesis/README.md`) |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
 
 ## Команды
