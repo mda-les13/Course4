@@ -19,6 +19,19 @@ PROC = ROOT / "data" / "processed"
 RESULTS = ROOT / "results"
 
 
+def load_code(name: str, ids: set[str]) -> dict[str, str]:
+    """Код только для указанных решений (весь файл с кодом — ~0,9 ГБ, в память целиком не загружается)."""
+    code = {}
+    with (PROC / f"{name}.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            # Быстрая проверка id по началу строки, чтобы не разбирать JSON ненужных решений.
+            start = line.find('"id": "') + 7
+            if line[start:line.find('"', start)] in ids:
+                r = json.loads(line)
+                code[r["id"]] = r["code"]
+    return code
+
+
 def load_dataset(name: str = "codenet_all", with_code: bool = True, with_features: bool = False) -> pd.DataFrame:
     """Метки + часть разбиения (+ код, + признаки cq-analyze) для решений, попавших в разбиение."""
     labels = pd.read_csv(PROC / f"{name}_labels.csv")
@@ -27,12 +40,7 @@ def load_dataset(name: str = "codenet_all", with_code: bool = True, with_feature
     ids = set(df.s_id)
 
     if with_code:
-        code = {}
-        with (PROC / f"{name}.jsonl").open(encoding="utf-8") as f:
-            for line in f:
-                r = json.loads(line)
-                if r["id"] in ids:
-                    code[r["id"]] = r["code"]
+        code = load_code(name, ids)
         df["code"] = df.s_id.map(code)
 
     if with_features:

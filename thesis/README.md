@@ -7,7 +7,7 @@
 | `00-introduction.md` | Введение | ⬜ |
 | `01-problem.md` | Глава 1. Состояние проблемы, цель и задачи исследования | ⬜ |
 | `02-dataset.md` | Глава 2. Формирование и разметка набора данных | 📝 черновик 27.11 (TODO: 2 рисунка, ручная проверка, гипотеза о компиляторах) |
-| `03-model.md` | Глава 3. Разработка и обучение языковой модели | ⬜ |
+| `03-model.md` | Глава 3. Разработка и обучение языковой модели | 📝 черновик 27.11 (TODO: рисунок 3.1, примеры ошибок) |
 | `04-app.md` | Глава 4. Разработка приложения | ⬜ |
 | `05-conclusion.md` | Заключение | ⬜ |
 
@@ -29,3 +29,11 @@
 | `[src:StyleCop]` | StyleCop.Analyzers (GitHub, документация правил) — добавить в sources.md |
 | `[src:NetAnalyzers]` | Microsoft Learn: Code analysis rules (CAxxxx) — добавить в sources.md |
 | `[src:Sonar]` | Документация правил SonarQube (S134, S138) — добавить в sources.md |
+| `[src:Transformer]` | Vaswani A. et al. Attention Is All You Need, 2017 |
+| `[src:CodeBERT]` | Feng Z. et al. CodeBERT, 2020 |
+| `[src:UniXcoder]` | Guo D. et al. UniXcoder, 2022 |
+| `[src:Qwen25Coder]` | Hui B. et al. Qwen2.5-Coder Technical Report, 2024 |
+| `[src:StarCoder2]` | Lozhkov A. et al. StarCoder 2 and The Stack v2, 2024 |
+| `[src:LoRA]` | Hu E. et al. LoRA, 2022 |
+| `[src:RoBERTa]` | Liu Y. et al. RoBERTa, 2019 |
+| `[src:AdamW]` | Loshchilov I., Hutter F. Decoupled Weight Decay Regularization, 2019 |

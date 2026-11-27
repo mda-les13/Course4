@@ -24,3 +24,5 @@
 | 17 | StyleCop.Analyzers — документация правил (GitHub) | Правила стиля C# | Описание категорий правил | 2.2 | ⬜ |
 | 18 | Microsoft Learn: Code analysis rules (CAxxxx) | Правила надёжности .NET | Категории Reliability и Usage | 2.2 | ⬜ |
 | 19 | Документация SonarQube: правила S134, S138 | Пороги вложенности и длины метода | Обоснование границ критерия сложности | 2.2 | ⬜ |
+| 20 | Liu Y. et al. RoBERTa: A Robustly Optimized BERT Pretraining Approach, 2019 | Архитектура кодировщика | Основа UniXcoder | 3.1 | ⬜ |
+| 21 | Loshchilov I., Hutter F. Decoupled Weight Decay Regularization // ICLR, 2019 | Оптимизатор AdamW | Гиперпараметры дообучения | 3.2 | ⬜ |

@@ -25,9 +25,10 @@
 | `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn 5.0 со StyleCop и NetAnalyzers (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам), `data.py` (общая загрузка данных и метрики качества), `baselines.py` (базовые методы B0–B2); позже — обучение. Зависимости — `requirements.txt`, окружение — `.venv/` |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам), `data.py` (общая загрузка данных и метрики качества), `baselines.py` (базовые методы B0–B2), `train_lm.py` (дообучение UniXcoder, D-014), `analyze_errors.py` (разбор ошибок модели по группам), `plot_loss.py` (график функции потерь). Зависимости — `requirements.txt`, окружение — `.venv/` |
 | `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
-| `results/` | Результаты экспериментов для текста (коммитятся): `baselines.md/json` |
+| `results/` | Результаты экспериментов для текста (коммитятся): `baselines.md/json`, `unixcoder_<run>.md/json`, `unixcoder_<run>_errors.md` |
+| `models/` | Веса дообученных моделей (в git **не** коммитятся); основная — `models/unixcoder_full1/` (D-015) |
 | `thesis/` | Черновики текста глав в Markdown; ссылки на источники — метки `[src:Ключ]` (см. `thesis/README.md`) |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
 
@@ -52,6 +53,11 @@ dotnet analyzer/CodeQuality.Analyzer/bin/Release/net10.0/cq-analyze.dll --jsonl 
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/explore_metrics.py --name codenet_p50
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/labeling.py --name codenet_p50
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/split.py --name codenet_p50 --mode both
+
+# базовые методы и дообучение UniXcoder (полная эпоха ~3 ч — запускать в фоне)
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/baselines.py
+cd training && PYTHONIOENCODING=utf8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ../.venv/Scripts/python train_lm.py --epochs 1 --run full1
+PYTHONIOENCODING=utf8 .venv/Scripts/python training/analyze_errors.py --run full1 --part test
 ```
 
 Весь датасет размечен как `codenet_all` (`data/processed/codenet_all_*`, ~1,1 ГБ; `cq-analyze` идёт ~40 мин —

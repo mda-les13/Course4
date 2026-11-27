@@ -30,3 +30,6 @@ Thumbs.db
 # Секреты
 .env
 *.env
+
+# Веса моделей
+models/

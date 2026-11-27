@@ -1,0 +1,92 @@
+[
+ {
+  "method":"UniXcoder (full1)",
+  "part":"val",
+  "criterion":"correctness",
+  "n":5256,
+  "MAE":3.6335808625,
+  "RMSE":4.0610396218,
+  "Spearman":0.2690739255
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"val",
+  "criterion":"complexity",
+  "n":5256,
+  "MAE":0.5607128813,
+  "RMSE":1.0710321508,
+  "Spearman":0.8062092207
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"val",
+  "criterion":"style",
+  "n":5256,
+  "MAE":0.74930091,
+  "RMSE":1.0508314354,
+  "Spearman":0.9357786694
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"val",
+  "criterion":"reliability",
+  "n":4979,
+  "MAE":0.3228914958,
+  "RMSE":1.1392382687,
+  "Spearman":0.4909185907
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"val",
+  "criterion":"overall",
+  "n":5256,
+  "MAE":1.5153323321,
+  "RMSE":1.769353483,
+  "Spearman":0.5489595665
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"test",
+  "criterion":"correctness",
+  "n":5084,
+  "MAE":3.4572579349,
+  "RMSE":3.921323796,
+  "Spearman":0.3019202833
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"test",
+  "criterion":"complexity",
+  "n":5084,
+  "MAE":0.5736156036,
+  "RMSE":1.1257314489,
+  "Spearman":0.774897683
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"test",
+  "criterion":"style",
+  "n":5084,
+  "MAE":0.7810300055,
+  "RMSE":1.0877564761,
+  "Spearman":0.9460478088
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"test",
+  "criterion":"reliability",
+  "n":4909,
+  "MAE":0.3100404073,
+  "RMSE":0.9479778168,
+  "Spearman":0.5789388996
+ },
+ {
+  "method":"UniXcoder (full1)",
+  "part":"test",
+  "criterion":"overall",
+  "n":5084,
+  "MAE":1.4379971243,
+  "RMSE":1.7010013071,
+  "Spearman":0.596262385
+ }
+]
