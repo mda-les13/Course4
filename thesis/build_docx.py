@@ -33,6 +33,7 @@ from docx.shared import Cm, Mm, Pt, Twips
 THESIS = Path(__file__).resolve().parent
 ROOT = THESIS.parent
 CHAPTERS = ["00-introduction.md", "01-problem.md", "02-dataset.md", "03-model.md", "04-app.md", "05-conclusion.md"]
+APPENDICES = ["07-appendix.md"]  # после списка источников
 
 TITLE = {
     "ministry": "МИНИСТЕРСТВО ОБРАЗОВАНИЯ РЕСПУБЛИКИ БЕЛАРУСЬ",
@@ -242,6 +243,8 @@ def heading(doc: Document, text: str, level: int, first: list[bool]) -> None:
             page_break(doc)
         first[0] = False
         p = doc.add_paragraph(style="Heading 1")
+        if text.startswith("ПРИЛОЖЕНИЕ"):
+            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT  # как в образце
         parts = text.split("\n")
         for i, part in enumerate(parts):
             r = p.add_run(part)
@@ -293,7 +296,7 @@ def paragraph(doc: Document, text: str, cites: Citations) -> None:
         for r in p.runs:
             r.bold = True
         return
-    if re.match(r"^Таблица \d+\.\d+ [–-] ", text):
+    if re.match(r"^(Таблица \d+\.\d+|Листинг [А-ЯA-Z]\.\d+) [–-] ", text):
         p = plain(doc, align=WD_ALIGN_PARAGRAPH.LEFT)
         p.paragraph_format.keep_with_next = True
         add_inline(p, text, cites)
@@ -306,6 +309,48 @@ def paragraph(doc: Document, text: str, cites: Citations) -> None:
     if text.startswith("где "):
         p.paragraph_format.first_line_indent = Cm(0)
     add_inline(p, text, cites)
+
+
+def listing(doc: Document, spec: str) -> None:
+    """«@listing путь | начало | конец»: строки файла проекта от первой, совпавшей с «начало», до первой,
+    совпавшей с «конец» (не включая); код — моноширинным шрифтом 9 пт с одинарным интервалом."""
+    parts = [x.strip() for x in spec.split("|")]
+    path, start = ROOT / parts[0], re.compile(parts[1])
+    end = re.compile(parts[2]) if len(parts) > 2 and parts[2] else None
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    i = next((k for k, l in enumerate(lines) if start.search(l)), None)
+    if i is None:
+        raise ValueError(f"листинг: в {parts[0]} нет строки «{parts[1]}»")
+    j = next((k for k in range(i + 1, len(lines)) if end and end.search(lines[k])), len(lines))
+    chunk = lines[i:j]
+    while chunk and not chunk[-1].strip():
+        chunk.pop()
+    indent = min((len(l) - len(l.lstrip()) for l in chunk if l.strip()), default=0)
+    for k, line in enumerate(chunk):
+        p = plain(doc, align=WD_ALIGN_PARAGRAPH.LEFT)
+        pf = p.paragraph_format
+        pf.line_spacing = 1.0
+        # Висячий отступ: перенесённая часть длинной строки сдвинута вправо и не путается со следующей строкой.
+        pf.left_indent = Cm(1)
+        pf.first_line_indent = Cm(-1)
+        if k < len(chunk) - 1 and k < 2:
+            pf.keep_with_next = True  # не отрывать начало листинга от подписи
+        r = p.add_run(line[indent:].replace("\t", "    ") or " ")
+        r.font.name = "Courier New"
+        r.font.size = Pt(9)
+        # Размер знака абзаца — тоже 9 пт, иначе пустые строки кода получают высоту 14-пунктовой строки.
+        mark = p._p.get_or_add_pPr().get_or_add_rPr() if hasattr(p._p.get_or_add_pPr(), "get_or_add_rPr") else None
+        if mark is None:
+            ppr = p._p.get_or_add_pPr()
+            mark = ppr.find(qn("w:rPr"))
+            if mark is None:
+                mark = OxmlElement("w:rPr")
+                ppr.append(mark)
+        for tag in ("w:sz", "w:szCs"):
+            el = OxmlElement(tag)
+            el.set(qn("w:val"), "18")
+            mark.append(el)
+    plain(doc)
 
 
 def list_item(doc: Document, marker: str, text: str, cites: Citations) -> None:
@@ -342,6 +387,9 @@ def render(doc: Document, md: str, base: Path, cites: Citations, first: list[boo
         elif s.startswith("## "):
             flush()
             heading(doc, s[3:].strip(), 2, first)
+        elif s.startswith("@listing "):
+            flush()
+            listing(doc, s[len("@listing "):])
         elif s.startswith("|"):
             flush()
             rows = []
@@ -393,8 +441,10 @@ def main() -> None:
     for name in CHAPTERS:
         render(doc, (THESIS / name).read_text(encoding="utf-8"), THESIS, cites, first)
     references(doc, cites, first)
+    for name in APPENDICES:
+        render(doc, (THESIS / name).read_text(encoding="utf-8"), THESIS, cites, first)
     doc.save(args.output)
-    todo = sum((THESIS / n).read_text(encoding="utf-8").count("[TODO:") for n in CHAPTERS)
+    todo = sum((THESIS / n).read_text(encoding="utf-8").count("[TODO:") for n in CHAPTERS + APPENDICES)
     print(f"Готово: {args.output}; источников: {len(cites.order)}; пометок TODO: {todo}")
 
 
