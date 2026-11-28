@@ -104,10 +104,17 @@ public sealed class DiagnosticsRunner
 
         _analyzers = analyzers.ToImmutable();
         _specificOptions = specific.ToImmutable();
+        RuleTitles = _analyzers
+            .SelectMany(a => a.SupportedDiagnostics)
+            .GroupBy(d => d.Id)
+            .ToImmutableDictionary(g => g.Key, g => g.First().Title.ToString());
         _nullable = nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable;
     }
 
     public int AnalyzerCount => _analyzers.Length;
+
+    /// <summary>Названия правил загруженных анализаторов (SAxxxx, CAxxxx) — для пояснений в приложении.</summary>
+    public ImmutableDictionary<string, string> RuleTitles { get; }
 
     /// <summary>Число включённых правил NetAnalyzers.</summary>
     public int QualityRuleCount { get; }

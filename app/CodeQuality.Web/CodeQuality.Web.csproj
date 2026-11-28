@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CodeQuality.Web</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Та же утилита разметки, что строила набор данных (глава 2): метрики и правила считаются одинаково.
+         Папка analyzers/ с DLL StyleCop и NetAnalyzers копируется в выходную папку вместе с проектом. -->
+    <ProjectReference Include="..\..\analyzer\CodeQuality.Analyzer\CodeQuality.Analyzer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Оценка C#-кода</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Оценка качества кода на C#</h1>
+  <p class="sub">Языковая модель UniXcoder, дообученная на 113 тыс. решений, и статический анализ Roslyn</p>
+</header>
+
+<main>
+  <section class="editor">
+    <div class="toolbar">
+      <span class="label">Код</span>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" data-example="good">Пример: аккуратный код</button>
+      <button type="button" class="ghost" data-example="bad">Пример: проблемный код</button>
+    </div>
+    <textarea id="code" spellcheck="false" placeholder="Вставьте фрагмент кода на C#…"></textarea>
+    <div class="toolbar">
+      <span id="status" class="muted"></span>
+      <span class="spacer"></span>
+      <button type="button" class="secondary" id="format" title="Отформатировать код форматтером Roslyn и оценить заново">Отформатировать</button>
+      <button type="button" id="evaluate">Оценить <kbd>Ctrl+Enter</kbd></button>
+    </div>
+  </section>
+
+  <section class="results" id="results" hidden>
+    <div id="warning" class="warning" hidden></div>
+
+    <div class="overall">
+      <div>
+        <div class="muted">Итоговая оценка модели</div>
+        <div class="big" id="overall">–</div>
+      </div>
+      <div class="badges" id="badges"></div>
+    </div>
+
+    <h2>Оценки по критериям</h2>
+    <table class="scores">
+      <thead><tr><th>Критерий</th><th>Модель</th><th></th><th title="Оценка по формуле разметки из метрик анализатора — то, чему обучалась модель">Формула</th><th class="before-col" hidden>До форматирования</th></tr></thead>
+      <tbody id="scores"></tbody>
+    </table>
+    <p class="note">«Модель» — оценка дообученной языковой модели по тексту кода. «Формула» — оценка по метрикам
+      и правилам анализатора, на которой модель обучалась; для корректности формулы нет — её оценивает только модель.</p>
+
+    <h2>Метрики</h2>
+    <dl class="metrics" id="metrics"></dl>
+
+    <h2>Нарушенные правила <span class="muted" id="diag-count"></span></h2>
+    <ul class="diagnostics" id="diagnostics"></ul>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

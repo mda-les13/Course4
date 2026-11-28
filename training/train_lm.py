@@ -38,7 +38,7 @@ from transformers import AutoModel, AutoTokenizer, get_linear_schedule_with_warm
 from data import RESULTS, ROOT, evaluate, load_code, load_dataset, overall_from_criteria
 from labeling import CRITERIA
 
-MODEL_NAME = "microsoft/unixcoder-base"
+MODEL_NAME = "microsoft/unixcoder-base"  # 6 языков без C#; unixcoder-base-nine — ещё C, C++ и C# (D-017)
 MODELS = ROOT / "models"
 
 
@@ -124,6 +124,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", default="codenet_all")
     ap.add_argument("--run", default="run")
+    ap.add_argument("--model", default=MODEL_NAME, help="предобученная модель с Hugging Face")
     ap.add_argument("--epochs", type=float, default=1.0)
     ap.add_argument("--max-steps", type=int, default=0, help="остановиться после N шагов оптимизатора (замер)")
     ap.add_argument("--train-limit", type=int, default=0, help="случайная подвыборка train (0 — весь)")
@@ -159,7 +160,7 @@ def main() -> None:
         d["code"] = d.s_id.map(code)
     del df, code
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
     train_ids = encode(tokenizer, train.code.tolist(), args.max_len, args.head)
     part_ids = {p: encode(tokenizer, d.code.tolist(), args.max_len, args.head) for p, d in parts.items()}
     targets = train[CRITERIA].to_numpy(dtype=np.float32) / 10
@@ -169,7 +170,7 @@ def main() -> None:
     print(f"Данные за {time.time() - t0:.0f} с: train {len(train):,} (обрезано {truncated:.1%}), "
           f"val {len(parts['val']):,}, test {len(parts['test']):,}; устройство {device}")
 
-    model = CodeScorer().to(device)
+    model = CodeScorer(args.model).to(device)
     if not args.no_checkpointing:
         model.encoder.gradient_checkpointing_enable()
     if not args.train_embeddings:

@@ -24,6 +24,9 @@ public sealed class SourceAnalyzer
     /// <summary>Число включённых правил NetAnalyzers.</summary>
     public int QualityRuleCount => runner.QualityRuleCount;
 
+    /// <summary>Названия правил StyleCop и NetAnalyzers по идентификатору.</summary>
+    public IReadOnlyDictionary<string, string> RuleTitles => runner.RuleTitles;
+
     public async Task<FileReport> AnalyzeAsync(string id, string source, CancellationToken ct = default)
     {
         try

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,8 @@ def main() -> None:
     ap.add_argument("--run", default="full1")
     ap.add_argument("--part", default="test", choices=["val", "test"])
     ap.add_argument("--max-len", type=int, default=512)
+    ap.add_argument("--examples", type=int, default=0, help="сколько примеров наибольших ошибок на критерий")
+    ap.add_argument("--example-tokens", type=int, default=250, help="максимальная длина примера в токенах")
     args = ap.parse_args()
 
     pred = pd.read_csv(MODELS / f"unixcoder_{args.run}" / f"pred_{args.part}.csv")
@@ -38,7 +41,8 @@ def main() -> None:
     pred = df[["s_id"]].merge(pred, on="s_id", how="left")
 
     # Длина в токенах UniXcoder (без служебных токенов: <s> <encoder-only> </s> ... </s> — ещё 4)
-    tok = AutoTokenizer.from_pretrained(MODEL_NAME)
+    run_args = json.loads((MODELS / f"unixcoder_{args.run}" / "args.json").read_text(encoding="utf-8"))
+    tok = AutoTokenizer.from_pretrained(run_args.get("model", MODEL_NAME))
     df["tokens"] = [len(x) for x in tok(df.code.tolist(), add_special_tokens=False)["input_ids"]]
     df["truncated"] = df.tokens > args.max_len - 4
     df["compiles"] = df.reliability.notna()
@@ -82,6 +86,29 @@ def main() -> None:
         encoding="utf-8",
     )
     print(out.read_text(encoding="utf-8"))
+
+    if args.examples:
+        write_examples(df, pred, args)
+
+
+def write_examples(df: pd.DataFrame, pred: pd.DataFrame, args) -> None:
+    """Решения с наибольшей ошибкой по каждому критерию — для разбора в тексте (короткие, чтобы их можно было привести)."""
+    short = df.tokens <= args.example_tokens
+    lines = [f"# Примеры наибольших ошибок UniXcoder, запуск `{args.run}`, часть {args.part}\n",
+             f"Отобраны решения не длиннее {args.example_tokens} токенов (помещаются в модель целиком).\n"]
+    for c in CRITERIA:
+        err = (pred[c] - df[c]).where(short & df[c].notna())
+        for k in err.abs().nlargest(args.examples).index:
+            r = df.loc[k]
+            lines.append(f"## {c}: {r.s_id} — метка {r[c]:.1f}, предсказание {pred.loc[k, c]:.1f}\n")
+            lines.append(f"Вердикт {r.status}; задача {r.p_id}; {r.tokens} токенов; метки: "
+                         + ", ".join(f"{x} {r[x]:.1f}" for x in CRITERIA if pd.notna(r[x]))
+                         + "; предсказания: " + ", ".join(f"{x} {pred.loc[k, x]:.1f}" for x in CRITERIA
+                                                          if pd.notna(pred.loc[k, x])) + "\n")
+            lines.append("```csharp\n" + r.code.strip() + "\n```\n")
+    out = RESULTS / f"unixcoder_{args.run}_examples.md"
+    out.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Примеры: {out}")
 
 
 if __name__ == "__main__":

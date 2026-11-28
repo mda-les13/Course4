@@ -5,3 +5,15 @@ scipy>=1.13
 matplotlib>=3.9
 tabulate>=0.9
 scikit-learn>=1.5
+
+# Дообучение модели (глава 3); torch — сборка с CUDA: pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch>=2.5
+transformers>=4.45
+safetensors>=0.4
+
+# Сервис предсказаний приложения (глава 4)
+fastapi>=0.110
+uvicorn>=0.30
+
+# Сборка текста в Word (thesis/build_docx.py)
+python-docx>=1.1

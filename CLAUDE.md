@@ -22,14 +22,15 @@
 | `docs/dataset.md` | Источник данных (CodeNet с Hugging Face) и пайплайн разметки |
 | `docs/labeling-criteria.md` | Критерии оценки кода и черновик схемы разметки (требует согласования с руководителем) |
 | `docs/sources.md` | Таблица источников для главы 1 |
+| `docs/app.md` | Приложение: состав, запуск, API, замеры, ограничения |
 | `analyzer/` | Решение `CodeQuality.slnx`: утилита разметки на Roslyn 5.0 со StyleCop и NetAnalyzers (`CodeQuality.Analyzer`, бинарник `cq-analyze`) и тесты (`CodeQuality.Analyzer.Tests`) |
 | `data/samples/` | Небольшие примеры кода для проверки утилиты (коммитятся) |
 | `data/raw/`, `data/processed/` | Датасет (в git **не** коммитится) |
-| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам), `data.py` (общая загрузка данных и метрики качества), `baselines.py` (базовые методы B0–B2), `train_lm.py` (дообучение UniXcoder, D-014), `analyze_errors.py` (разбор ошибок модели по группам), `plot_loss.py` (график функции потерь). Зависимости — `requirements.txt`, окружение — `.venv/` |
-| `app/` | Приложение: ASP.NET Core + веб-интерфейс (пока пусто) |
+| `training/` | Python: `prepare_codenet.py` (выборка), `explore_metrics.py` (анализ метрик), `labeling.py` (формула оценок по критериям, версионируется), `split.py` (train/val/test без утечек по задачам и авторам), `data.py` (общая загрузка данных и метрики качества), `baselines.py` (базовые методы B0–B2), `train_lm.py` (дообучение UniXcoder, D-014), `analyze_errors.py` (разбор ошибок модели по группам), `plot_loss.py` (график функции потерь), `compare_runs.py` (сравнение двух запусков, бутстреп), `make_figures.py` (рисунки для текста → `thesis/figures/`). Зависимости — `requirements.txt`, окружение — `.venv/` |
+| `app/` | Приложение (D-016): `CodeQuality.Web` — ASP.NET Core + страница, подключает `CodeQuality.Analyzer` как проект; `inference/server.py` — сервис предсказаний на FastAPI (модель + формула разметки) |
 | `results/` | Результаты экспериментов для текста (коммитятся): `baselines.md/json`, `unixcoder_<run>.md/json`, `unixcoder_<run>_errors.md` |
-| `models/` | Веса дообученных моделей (в git **не** коммитятся); основная — `models/unixcoder_full1/` (D-015) |
-| `thesis/` | Черновики текста глав в Markdown; ссылки на источники — метки `[src:Ключ]` (см. `thesis/README.md`) |
+| `models/` | Веса дообученных моделей (в git **не** коммитятся); основная — `models/unixcoder_full1/` (D-015); `unixcoder_nine1/` — вариант с C# в предобучении, выигрыша нет (D-017) |
+| `thesis/` | Черновики текста глав в Markdown; ссылки на источники — метки `[src:Ключ]`, записи по ГОСТ — `06-references.md` (см. `thesis/README.md`) |
 | `Пример/` | Прошлая курсовая и бланк задания — образец оформления. В git не входит, не изменять |
 
 ## Команды
@@ -58,6 +59,13 @@ PYTHONIOENCODING=utf8 .venv/Scripts/python training/split.py --name codenet_p50 
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/baselines.py
 cd training && PYTHONIOENCODING=utf8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True ../.venv/Scripts/python train_lm.py --epochs 1 --run full1
 PYTHONIOENCODING=utf8 .venv/Scripts/python training/analyze_errors.py --run full1 --part test
+
+# приложение: сначала сервис предсказаний, затем веб (http://localhost:5080), подробно — docs/app.md
+.venv/Scripts/python -m uvicorn server:app --app-dir app/inference --port 8000
+dotnet run --project app/CodeQuality.Web -c Release --urls http://localhost:5080
+
+# сборка курсовой в Word по образцу Пример/ → «Курсовая работа.docx» (в git не входит); оглавление обновить в Word
+.venv/Scripts/python thesis/build_docx.py
 ```
 
 Весь датасет размечен как `codenet_all` (`data/processed/codenet_all_*`, ~1,1 ГБ; `cq-analyze` идёт ~40 мин —
