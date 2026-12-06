@@ -1,7 +1,7 @@
 """Сборка курсовой работы в .docx из черновиков thesis/*.md по образцу оформления из Пример/.
 
 Оформление (снято с образца): A4, поля 30/10/20/20 мм (левое/правое/верхнее/нижнее), Times New Roman 14,
-межстрочный интервал 1,5, абзацный отступ 0,85 см, выравнивание по ширине; заголовки глав — по центру,
+межстрочный интервал 1,5, абзацный отступ 1,25 см, выравнивание по ширине; заголовки глав — по центру,
 полужирные, малые прописные, 16 пт, каждая глава с новой страницы; подписи рисунков — по центру полужирным,
 подписи таблиц — над таблицей слева. Номера страниц внизу по центру, на титульном листе номера нет.
 
@@ -11,7 +11,8 @@
   из thesis/06-references.md;
 - пропускает служебные заметки черновиков (строки «> …»); пометки [TODO: …] выделяет жёлтым, чтобы их
   было видно в Word;
-- вставляет титульный лист и поле оглавления (обновляется в Word: правый щелчок → «Обновить поле»).
+- вставляет титульный лист и поле оглавления; если установлен Microsoft Word, скрипт сам обновляет
+  оглавление и номера страниц (--no-word — не обновлять; тогда Word предложит это при открытии).
 
   .venv/Scripts/python thesis/build_docx.py            # → «Курсовая работа.docx» в корне проекта
 """
@@ -20,6 +21,8 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
+import tempfile
 from pathlib import Path
 
 from docx import Document
@@ -44,6 +47,18 @@ TITLE = {
     "student": ["Ласого Ивана Максимовича", "обучающегося 4 курса специальности", "«Прикладная информатика»"],
     "supervisor": ["Научный руководитель:", "кандидат технических наук, доцент", "В.В. Мацкевич"],
     "city": "Минск, 2026",
+}
+
+# Формулы для редактора формул Word: линейная запись (UnicodeMath) по номеру формулы в тексте.
+FA = "⁡"  # «применение функции» для log, ln, max
+EQUATIONS = {
+    "2.1": "CC=1+d",
+    "2.2": f"V=N∙log_2{FA}(η_1+η_2)",
+    "2.3": f"MI=max{FA}(0, (171−5,2∙ln{FA}V−0,23∙CC−16,2∙ln{FA}L)∙100/171)",
+    "2.4": 's(x)={█(10,&"при " x≤g;@10∙(b−x)/(b−g),&"при " g<x<b;@0,&"при " x≥b)┤',
+    "2.5": "S=(∑_k▒〖w_k∙s_k〗)/(∑_k▒w_k )",
+    "3.1": "h=(∑_i▒〖m_i∙h_i〗)/(∑_i▒m_i )",
+    "3.2": "L=(∑_n▒∑_k▒〖c_nk∙(ŷ_nk−y_nk )^2〗)/(∑_n▒∑_k▒c_nk )",
 }
 
 SRC = re.compile(r"\[src:([A-Za-z0-9_]+)\]")
@@ -96,7 +111,7 @@ def setup(doc: Document) -> None:
     normal.font.size = Pt(14)
     pf = normal.paragraph_format
     pf.line_spacing = 1.5
-    pf.first_line_indent = Twips(482)
+    pf.first_line_indent = Cm(1.25)  # абзацный отступ 1,25 см
     pf.space_after = Pt(0)
     pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
@@ -108,7 +123,7 @@ def setup(doc: Document) -> None:
         st.font.color.rgb = None
         st.font.small_caps = center
         st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT
-        st.paragraph_format.first_line_indent = Twips(482) if not center else Cm(0)
+        st.paragraph_format.first_line_indent = Cm(1.25) if not center else Cm(0)
         st.paragraph_format.space_before = Pt(12)
         st.paragraph_format.space_after = Pt(12)
         st.paragraph_format.keep_with_next = True
@@ -149,17 +164,26 @@ def set_font(style, name: str = "Times New Roman") -> None:
         fonts.set(qn(attr), name)
 
 
-def field(paragraph, instr: str) -> None:
-    run = paragraph.add_run()
-    for tag, text in [("begin", None), (None, instr), ("separate", None), ("end", None)]:
-        if tag:
-            el = OxmlElement("w:fldChar")
-            el.set(qn("w:fldCharType"), tag)
-        else:
-            el = OxmlElement("w:instrText")
-            el.set(qn("xml:space"), "preserve")
-            el.text = f" {text} "
-        run._r.append(el)
+def field(paragraph, instr: str, placeholder: str = "", dirty: bool = False) -> None:
+    """Поле Word: begin → код поля → separate → результат (placeholder) → end, каждое в своём фрагменте.
+    Заглушка стоит внутри поля, поэтому по ней работает «Обновить поле»; dirty — Word предлагает обновить поле
+    при открытии документа."""
+    def fld_char(kind: str) -> None:
+        el = OxmlElement("w:fldChar")
+        el.set(qn("w:fldCharType"), kind)
+        if kind == "begin" and dirty:
+            el.set(qn("w:dirty"), "true")
+        paragraph.add_run()._r.append(el)
+
+    fld_char("begin")
+    code = OxmlElement("w:instrText")
+    code.set(qn("xml:space"), "preserve")
+    code.text = f" {instr} "
+    paragraph.add_run()._r.append(code)
+    fld_char("separate")
+    if placeholder:
+        paragraph.add_run(placeholder).font.highlight_color = WD_COLOR_INDEX.YELLOW
+    fld_char("end")
 
 
 def plain(doc: Document, text: str = "", align=WD_ALIGN_PARAGRAPH.CENTER, bold: bool = False, size: int | None = None,
@@ -182,7 +206,8 @@ def page_break(doc: Document) -> None:
 
 def add_inline(p, text: str, cites: Citations, size: int | None = None) -> None:
     """Текст абзаца с **полужирным**, `кодом`, [TODO] и ссылками на источники."""
-    text = cites.replace(text)
+    # Тире — короткое «–» (как автозамена Word « - »), по требованию руководителя; в черновиках — «—».
+    text = cites.replace(text).replace("—", "–")
     for part in INLINE.split(text):
         if not part:
             continue
@@ -190,15 +215,14 @@ def add_inline(p, text: str, cites: Citations, size: int | None = None) -> None:
             r = p.add_run(part[2:-2])
             r.bold = True
         elif part.startswith("`") and part.endswith("`"):
+            # Имена из кода в тексте — тем же Times New Roman (моноширинный шрифт только в листингах).
             r = p.add_run(part[1:-1])
-            r.font.name = "Courier New"
-            r.font.size = Pt(12)
         elif part.startswith("[TODO:"):
             r = p.add_run(part)
             r.font.highlight_color = WD_COLOR_INDEX.YELLOW
         else:
             r = p.add_run(part)
-        if size and not (part.startswith("`")):
+        if size:
             r.font.size = Pt(size)
 
 
@@ -233,8 +257,55 @@ def title_page(doc: Document) -> None:
 def toc(doc: Document) -> None:
     plain(doc, "ОГЛАВЛЕНИЕ", bold=True)
     p = plain(doc, align=WD_ALIGN_PARAGRAPH.LEFT)
-    field(p, 'TOC \\o "1-2" \\h \\z \\u')
-    p.add_run("Оглавление: правый щелчок → «Обновить поле».").font.highlight_color = WD_COLOR_INDEX.YELLOW
+    field(p, 'TOC \\o "1-2" \\h \\z \\u', placeholder="Оглавление: правый щелчок → «Обновить поле».", dirty=True)
+
+
+def update_fields_in_word(path: Path) -> bool:
+    """Открыть документ в установленном Microsoft Word: перенабрать формулы в редакторе формул (EQUATIONS),
+    обновить оглавление и номера страниц, сохранить.
+
+    Без Word (или при ошибке) документ остаётся с полем-заглушкой, и Word предложит обновить его при открытии;
+    формулы тогда остаются текстом с номером справа.
+    """
+    eqs = "".join(f"  $eqs['{n}'] = '{lin.replace(chr(39), chr(39) * 2)}#({n})'\n" for n, lin in EQUATIONS.items())
+    script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "$w = New-Object -ComObject Word.Application\n"
+        "$w.Visible = $false\n"
+        "$w.DisplayAlerts = 0\n"
+        "try {\n"
+        "  $d = $w.Documents.Open($args[0], $false, $false)\n"
+        "  $eqs = [ordered]@{}\n" + eqs +
+        # Абзац «<tab>текст<tab>(N)» → выключная формула редактора Word, номер справа через «#(N)».
+        "  foreach ($num in $eqs.Keys) {\n"
+        "    $r = $d.Content\n"
+        "    while ($r.Find.Execute(\"($num)\")) {\n"
+        "      $p = $r.Paragraphs(1).Range\n"
+        "      if ($p.Text.StartsWith(\"`t\") -and $p.OMaths.Count -eq 0) {\n"
+        "        $p.ParagraphFormat.TabStops.ClearAll(); $p.ParagraphFormat.Alignment = 1\n"
+        "        $p.ParagraphFormat.FirstLineIndent = 0\n"
+        "        $body = $d.Range($p.Start, $p.End - 1); $body.Text = $eqs[$num]\n"
+        "        $m = $d.OMaths.Add($body); $m.OMaths(1).Type = 0; $m.OMaths(1).BuildUp()\n"
+        "        break\n"
+        "      }\n"
+        "      $r.Collapse(0)\n"
+        "    }\n"
+        "  }\n"
+        "  foreach ($t in $d.TablesOfContents) { $t.Update() }\n"
+        "  $d.Fields.Update() | Out-Null\n"
+        "  foreach ($t in $d.TablesOfContents) { $t.UpdatePageNumbers() }\n"
+        "  $d.Save()\n"
+        "  $d.Close()\n"
+        "} finally { $w.Quit() }\n"
+    )
+    ps1 = Path(tempfile.gettempdir()) / "cq_update_toc.ps1"
+    ps1.write_text(script, encoding="utf-8-sig")  # BOM — чтобы PowerShell 5 прочитал скрипт как UTF-8
+    try:
+        res = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1), str(path)],
+                             capture_output=True, timeout=300)
+        return res.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def heading(doc: Document, text: str, level: int, first: list[bool]) -> None:
@@ -280,6 +351,9 @@ def image(doc: Document, path: Path) -> None:
 
 
 def formula(doc: Document, body: str, num: str, cites: Citations) -> None:
+    """Формула с номером справа, по пустой строке до и после. Если для номера есть запись в EQUATIONS,
+    при обновлении в Word она перенабирается в редакторе формул (выключная формула, номер через «#»)."""
+    plain(doc)
     p = plain(doc, align=WD_ALIGN_PARAGRAPH.LEFT)
     stops = p.paragraph_format.tab_stops
     stops.add_tab_stop(Cm(8.5), WD_TAB_ALIGNMENT.CENTER)
@@ -287,6 +361,7 @@ def formula(doc: Document, body: str, num: str, cites: Citations) -> None:
     p.add_run("\t")
     add_inline(p, body.rstrip(","), cites)
     p.add_run(f"\t({num})")
+    plain(doc)
 
 
 def paragraph(doc: Document, text: str, cites: Citations) -> None:
@@ -335,7 +410,7 @@ def listing(doc: Document, spec: str) -> None:
         pf.first_line_indent = Cm(-1)
         if k < len(chunk) - 1 and k < 2:
             pf.keep_with_next = True  # не отрывать начало листинга от подписи
-        r = p.add_run(line[indent:].replace("\t", "    ") or " ")
+        r = p.add_run(line[indent:].replace("\t", "    ").replace("—", "–") or " ")
         r.font.name = "Courier New"
         r.font.size = Pt(9)
         # Размер знака абзаца — тоже 9 пт, иначе пустые строки кода получают высоту 14-пунктовой строки.
@@ -355,7 +430,7 @@ def listing(doc: Document, spec: str) -> None:
 
 def list_item(doc: Document, marker: str, text: str, cites: Citations) -> None:
     p = doc.add_paragraph()
-    add_inline(p, ("– " if marker in "-*" else f"{marker} ") + text, cites)
+    add_inline(p, ("- " if marker in "-*" else f"{marker} ") + text, cites)
 
 
 # ---------- разбор Markdown ----------
@@ -424,12 +499,14 @@ def references(doc: Document, cites: Citations, first: list[bool]) -> None:
         print("  ! источники без ссылок в тексте (в список не включены):", ", ".join(unused))
     for n, key in enumerate(cites.order, 1):
         p = doc.add_paragraph()
-        p.add_run(f"{n}. {cites.refs[key]}")
+        entry = re.sub(r"P\. (\d+)-(\d+)", r"P. \1–\2", cites.refs[key].replace(" - ", " – "))
+        p.add_run(f"{n}. {entry}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", default=str(ROOT / "Курсовая работа.docx"))
+    ap.add_argument("--no-word", action="store_true", help="не обновлять оглавление через Microsoft Word")
     args = ap.parse_args()
 
     doc = Document()
@@ -444,6 +521,10 @@ def main() -> None:
     for name in APPENDICES:
         render(doc, (THESIS / name).read_text(encoding="utf-8"), THESIS, cites, first)
     doc.save(args.output)
+    if not args.no_word:
+        ok = update_fields_in_word(Path(args.output).resolve())
+        print("Оглавление обновлено в Word." if ok else
+              "  ! Word недоступен или файл открыт: оглавление обновится при открытии документа (F9).")
     todo = sum((THESIS / n).read_text(encoding="utf-8").count("[TODO:") for n in CHAPTERS + APPENDICES)
     print(f"Готово: {args.output}; источников: {len(cites.order)}; пометок TODO: {todo}")
 

@@ -64,7 +64,8 @@ PYTHONIOENCODING=utf8 .venv/Scripts/python training/analyze_errors.py --run full
 .venv/Scripts/python -m uvicorn server:app --app-dir app/inference --port 8000
 dotnet run --project app/CodeQuality.Web -c Release --urls http://localhost:5080
 
-# сборка курсовой в Word по образцу Пример/ → «Курсовая работа.docx» (в git не входит); оглавление обновить в Word
+# сборка курсовой в Word по образцу Пример/ → «Курсовая работа.docx» (в git не входит);
+# оглавление и номера страниц скрипт обновляет сам через установленный Word (файл должен быть закрыт)
 .venv/Scripts/python thesis/build_docx.py
 ```
 

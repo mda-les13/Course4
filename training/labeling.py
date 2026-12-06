@@ -66,7 +66,7 @@ THRESHOLDS = {
 }
 EMPTY_CATCH_PENALTY = 3.0  # баллов за каждый пустой catch
 
-# Веса итоговой оценки (предварительные, до согласования с руководителем).
+# Веса итоговой оценки
 WEIGHTS = {"correctness": 0.40, "complexity": 0.25, "style": 0.20, "reliability": 0.15}
 
 
